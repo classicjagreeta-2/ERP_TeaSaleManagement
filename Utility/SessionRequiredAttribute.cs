@@ -17,15 +17,19 @@ namespace TeaSaleManagement.Utility
     {
         public const string Message = "Your session has expired. Please log in again.";
 
+        /// <summary>True when the session no longer holds the user's rights and API token.</summary>
+        public static bool IsLost(System.Web.HttpSessionStateBase session)
+        {
+            var user = session?["UserInfo"] as UserInfo;
+            return session == null
+                   || !(session["User_AEDV"] is List<AEDV>)
+                   || user == null || string.IsNullOrEmpty(user.getToken);
+        }
+
         public override void OnActionExecuting(ActionExecutingContext filterContext)
         {
             var http = filterContext.HttpContext;
-            var session = http.Session;
-            var user = session?["UserInfo"] as UserInfo;
-            bool lost = session == null
-                        || !(session["User_AEDV"] is List<AEDV>)
-                        || user == null || string.IsNullOrEmpty(user.getToken);
-            if (lost)
+            if (IsLost(http.Session))
             {
                 var req = http.Request;
                 if (req.IsAjaxRequest() || req.HttpMethod == "POST" || (req.AcceptTypes != null && System.Array.IndexOf(req.AcceptTypes, "application/json") >= 0))

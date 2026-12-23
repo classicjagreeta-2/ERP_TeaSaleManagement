@@ -1,0 +1,154 @@
+@using TeaSaleManagement.Models.PT
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var perm = ViewBag.Permission as TeaSaleManagement.Helpers.AEDV;
+    var units = (ViewBag.UnitList as List<UnitOption>) ?? new List<UnitOption>();
+    string screen = ViewBag.Screen;
+}
+@* A/C Posting for Export Sales (ST) -- VB trn_export_inv_transfer, sale type 5SK. Show, tick, Check (nothing written), Post. *@
+@Html.Partial("~/Views/HouseKeeping/_HkHead.cshtml")
+
+<div id="hkAnchor"></div>
+<div class="hk-src">
+    <a href="#" id="btnShow"><i class="fa fa-list"></i> Show</a>
+    <a href="#" id="btnCheck" title="List the vouchers; nothing is written"><i class="fa fa-search"></i> Check</a>
+    <a href="#" id="btnPost" title="Post the ticked invoices"><i class="fa fa-floppy-o"></i> Post</a>
+    <a href="#" id="btnRevert"><i class="fa fa-undo"></i> Revert</a>
+</div>
+
+<div id="hkForm">
+    <div class="hk-form">
+        <div class="hk-f w20"><label>Unit <span class="req">*</span></label><div id="UNIT_holder"></div></div>
+        <div class="hk-f w25"><label>Party</label><input type="text" id="PARTY" class="form-control" autocomplete="off" placeholder="All" /><div class="hk-name" id="PARTY_NAME"></div></div>
+        <div class="hk-f w15">
+            <label>From Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="FromDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.FyFrom" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#FromDate" /></div>
+        </div>
+        <div class="hk-f w15">
+            <label>To Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="ToDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.Today" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#ToDate" /></div>
+        </div>
+        <div class="hk-f w100">
+            <label>Show</label>
+            <div class="hk-opts">
+                <label><input type="radio" name="SHOW" value="B" checked /> BOL entered, not posted</label>
+                <label><input type="radio" name="SHOW" value="P" /> Posted</label>
+                <label><input type="radio" name="SHOW" value="N" /> BOL not entered</label>
+                <label><input type="radio" name="SHOW" value="A" /> All</label>
+            </div>
+        </div>
+    </div>
+    <div class="hk-note">Sale type @ViewBag.ExpType. The voucher is dated the Bill of Lading date; a posted invoice is posted again (its voucher is replaced).</div>
+</div>
+
+<div id="hkResultPanel" class="panel" style="display:none">
+    <div class="panel-heading"><h4 class="panel-title"><a href="#hkResultBody" class="accordion-toggle" data-toggle="collapse" aria-expanded="true">Invoices</a></h4></div>
+    <div id="hkResultBody" class="panel-collapse collapse show">
+        <div class="panel-body">
+            <div id="hkMsg" class="hk-msg">Pick the Unit and the period, then Show.</div>
+            <div style="margin-bottom:8px">
+                <a href="#" id="selAll" class="am-btn" style="display:inline-flex;height:34px"><i class="fa fa-check-square-o"></i> Select All</a>
+                <a href="#" id="selNone" class="am-btn" style="display:inline-flex;height:34px"><i class="fa fa-square-o"></i> Clear</a>
+            </div>
+            <div class="hk-grid-wrap">
+                <table class="hk-grid">
+                    <thead><tr><th></th><th>Invoice No</th><th>Date</th><th>Party</th><th>Party Name</th><th>Country</th><th>Ship. Bill No</th><th>Date</th><th>BOL No</th><th>BOL Date</th>
+                        <th class="num">Qty</th><th>Cur.</th><th class="num">FC Amount</th><th class="num">Amount</th><th class="num">Charges</th><th>A/c</th><th>JV Doc No</th></tr></thead>
+                    <tbody id="gridBody"><tr><td colspan="17" class="hk-empty">No rows.</td></tr></tbody>
+                </table>
+            </div>
+            <div class="hk-foot" id="gridFoot">Showing 0</div>
+            <div id="hkSummary" class="hk-summary" style="margin-top:12px"></div>
+            <div id="hkErrors" class="hk-errors" style="display:none"></div>
+            <div id="hkVouchers"></div>
+        </div>
+    </div>
+</div>
+
+@Html.Partial("~/Views/HouseKeeping/_HkScripts.cshtml")
+<script>
+    $(function () {
+        var CAN_ADD = @((perm?.Add ?? false) ? "true" : "false");
+        var EXP_TYPE = "@ViewBag.ExpType";
+        var URL_CALL = '@Url.Action("Call", screen)', URL_LOOKUP = '@Url.Action("Lookup", screen)';
+        var rows = [], checkedKey = null;
+        HsReport.init({ title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)), fyFrom: "@ViewBag.FyFrom", fyTo: "@ViewBag.FyTo" });
+        HsReport.picker({ id: "UNIT", multiple: false, placeholder: "Select Unit", width: "420px",
+            data: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units.Select(u => new { CODE = u.CODE, DESCN = u.NAME }))), onChange: clearRows });
+        @if (units.Count == 1) { <text>$("#UNIT").val(@Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units[0].CODE)));</text> }
+        Hk.page({
+            title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)),
+            subtitle: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Subtitle)),
+            icon: "@ViewBag.Icon", buttons: ["#btnShow", "#btnCheck", "#btnPost", "#btnRevert"], closeUrl: '@Url.Action("Index", "Menu")'
+        });
+        $("#hkResultPanel .panel-title a").text("Invoices");
+        Hk.enable("#btnCheck", false); Hk.enable("#btnPost", false);
+        Hk.remotePicker({ id: "PARTY", url: URL_LOOKUP + "?what=GetParties", key: "CODE", name: "NAME", nameId: "PARTY_NAME",
+            fields: [{ name: "CODE", text: "Code", width: "90px" }, { name: "NAME", text: "Party", width: "300px" }, { name: "COUNTRY", text: "Country", width: "140px" }], onPick: clearRows });
+
+        function base() { return { UNIT: HsReport.value("UNIT"), EXP_TYPE: EXP_TYPE, PARTY: $.trim($("#PARTY").val()), FROM_DATE: $("#FromDate").val(), TO_DATE: $("#ToDate").val(), SHOW: $("input[name=SHOW]:checked").val() }; }
+        function resetCheck() { checkedKey = null; Hk.enable("#btnPost", false); $("#hkSummary,#hkVouchers").empty(); Hk.errors("#hkErrors", []); }
+        function clearRows() { rows = []; render(); resetCheck(); Hk.enable("#btnCheck", false); }
+        $("#FromDate,#ToDate,input[name=SHOW]").on("change", clearRows);
+        function render() {
+            var h = [];
+            if (!rows.length) h.push('<tr><td colspan="17" class="hk-empty">No rows.</td></tr>');
+            $.each(rows, function (i, r) {
+                h.push('<tr data-i="' + i + '"><td><input type="checkbox" class="pick"' + (r._pick ? " checked" : "") + '/></td><td class="code">' + Hk.esc(r.DESP_NO) + "</td><td>" + Hk.esc(r.DESP_DATE) +
+                    '</td><td class="code">' + Hk.esc(r.PCODE) + "</td><td>" + Hk.esc(r.PARTY_NAME) + "</td><td>" + Hk.esc(r.COUNTRY) + "</td><td>" + Hk.esc(r.SHIP_BLNO) + "</td><td>" + Hk.esc(r.SHIP_BLDT) +
+                    "</td><td>" + Hk.esc(r.BOL_NO) + "</td><td>" + Hk.esc(r.BOL_DT) + '</td><td class="num">' + Hk.f3(r.QTY) + "</td><td>" + Hk.esc(r.CURRENCY) + '</td><td class="num">' + Hk.f2(r.FC_AMT) +
+                    '</td><td class="num">' + Hk.f2(r.AMOUNT) + '</td><td class="num">' + Hk.f2(Number(r.FREIGHT_CHG) + Number(r.LOADING_CHG) + Number(r.OTHER_CHG) + Number(r.INSURANCE)) +
+                    '</td><td class="code">' + Hk.esc(r.ACODE + (r.SUBCODE ? "/" + r.SUBCODE : "")) + '</td><td class="code">' + Hk.esc(r.JV_DOCNO) + (r.POSTED ? " (posted)" : "") + "</td></tr>");
+            });
+            $("#gridBody").html(h.join(""));
+            var picked = $.grep(rows, function (r) { return r._pick; }).length;
+            $("#gridFoot").text("Showing " + rows.length + (picked ? " (" + picked + " ticked)" : ""));
+        }
+        $("#gridBody").on("change", "input.pick", function () { rows[$(this).closest("tr").data("i")]._pick = this.checked; resetCheck(); render(); });
+        $("#selAll").on("click", function (e) { e.preventDefault(); $.each(rows, function (_, r) { r._pick = true; }); resetCheck(); render(); });
+        $("#selNone").on("click", function (e) { e.preventDefault(); $.each(rows, function (_, r) { r._pick = false; }); resetCheck(); render(); });
+
+        $("#btnShow").on("click", function (e) {
+            e.preventDefault();
+            if (!HsReport.value("UNIT")) { Hk.alert("Select a Unit."); return; }
+            if (!HsReport.checkPeriod("FromDate", "ToDate")) return;
+            Hk.post(URL_CALL + "?what=List", base()).done(function (d) {
+                rows = d.rows || []; resetCheck(); render();
+                $("#hkMsg").removeClass("is-error").addClass("is-ok").text(rows.length + " invoice(s).");
+                Hk.enable("#btnCheck", rows.length > 0);
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); });
+        });
+        function body(post) { return $.extend(base(), { POST: post, KEYS: $.map($.grep(rows, function (r) { return r._pick; }), function (r) { return r.KEY; }) }); }
+        function show(d, posted) {
+            $("#hkMsg").removeClass("is-error is-ok").addClass(d.success ? "is-ok" : "is-error").text(d.message || "");
+            Hk.summary("#hkSummary", [["Vouchers", (d.vouchers || []).length], ["Total", Hk.f2(d.total)], ["Errors", (d.errors || []).length, (d.errors || []).length > 0]]);
+            Hk.errors("#hkErrors", d.errors); Hk.vouchers("#hkVouchers", d.vouchers);
+            $("#amMode").text(posted ? "POSTED" : "CHECKED");
+        }
+        $("#btnCheck").on("click", function (e) {
+            e.preventDefault();
+            var b = body(false);
+            if (!b.KEYS.length) { Hk.alert("Tick the invoices to post."); return; }
+            $("#hkMsg").removeClass("is-error is-ok").text("Checking...");
+            Hk.post(URL_CALL + "?what=Post", b).done(function (d) {
+                show(d, false);
+                checkedKey = d.success && (d.vouchers || []).length ? JSON.stringify(body(true)) : null;
+                Hk.enable("#btnPost", CAN_ADD && !!checkedKey);
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+        });
+        $("#btnPost").on("click", function (e) {
+            e.preventDefault();
+            var b = body(true);
+            if (!CAN_ADD) { Hk.alert("You do not have the Add right on this screen."); return; }
+            if (checkedKey !== JSON.stringify(b)) { Hk.alert("Check the invoices first."); return; }
+            Hk.confirm("Post " + b.KEYS.length + " export invoice(s) to Finance?", function () {
+                Hk.enable("#btnPost", false);
+                Hk.post(URL_CALL + "?what=Post", b).done(function (d) { show(d, true); checkedKey = null; Hk.alert(d.message, "green"); $("#btnShow").trigger("click"); })
+                  .fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+            });
+        });
+        $("#btnRevert").on("click", function (e) { e.preventDefault(); clearRows(); });
+    });
+</script>

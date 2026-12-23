@@ -28,8 +28,17 @@ namespace TeaSaleManagement.Controllers
 
         Logger logger = LogManager.GetCurrentClassLogger();
         // GET: Login
-        public ActionResult Login(Model_User model_User)
+        public ActionResult Login(Model_User model_User, string pc = null)
       {
+            // Opened by the verify program: keep its details in this browser, then drop the ticket from the address.
+            if (!string.IsNullOrEmpty(pc))
+            {
+                PcDetails.Remember(Request, Response, pc);
+                return RedirectToAction("Login");
+            }
+            var verified = PcDetails.Read(Request);
+            ViewBag.VerifiedPc = verified == null ? null : verified.Name;
+            ViewBag.VerifyProgram = verified == null ? PcDetails.DownloadPath(Request) : null;
 
             Session["expiresMin"] = null;
             Session["expiresTime"] = null;
@@ -46,9 +55,21 @@ namespace TeaSaleManagement.Controllers
             ViewBag.ErrorMsg = TempData["toastrError"];
             return View(model_User);
         }
-        public async Task<ActionResult> Auth(Model_User model_User)
+        // Called by the verify program (Tools\HOSalesVerify) before it opens the Login page. Stores nothing.
+        [HttpPost, ActionName("PcDetails")]
+        public ActionResult CreatePcTicket(string name, string mac, string id)
+        {
+            string ticket = PcDetails.CreateTicket(name, mac, id);
+            if (ticket == null) return new HttpStatusCodeResult(400);
+            return Content(ticket, "text/plain");
+        }
+        public async Task<ActionResult> Auth(Model_User model_User, string machineInfo, bool consent = false)
         {
             ViewBag.ErrorMsg = string.Empty;
+            // No consent to record the machine details = no login (the page's checkbox is only the first check).
+            if (!consent)
+                return Json(new { Message = "Please give your consent to log in." }, JsonRequestBehavior.AllowGet);
+
             var Return = await Services.PostAsync<UserModels>("/Users/authenticate", model_User);
             if (Return != null)
             {
@@ -63,6 +84,7 @@ namespace TeaSaleManagement.Controllers
                         lastLoginDt = Return.Data.lastLoginDt, // shown on Select Module / Company Selection
                     };
                     SessionHelper.SetUser(user);
+                    LoginMachineLog.Write(Request, Response, Return.Data.username, machineInfo);
 
                     // Utility.SessionHelper.GetUser().getToken = Return.Data.accessToken;
                     // Utility.SessionHelper.GetUser().getUserName = Return.Data.username;

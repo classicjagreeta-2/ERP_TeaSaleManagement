@@ -1,0 +1,173 @@
+@using TeaSaleManagement.Models.PT
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var perm = ViewBag.Permission as TeaSaleManagement.Helpers.AEDV;
+    var units = (ViewBag.UnitList as List<UnitOption>) ?? new List<UnitOption>();
+    string screen = ViewBag.Screen;
+    string tag = ViewBag.Tag;
+}
+@* E-Invoice Generation (S = sales, A = auction, E = export) -- VB frmBulkEWayBill_New. Refresh = documents with no IRN;
+   Preview = the Webtel request with every credential masked (nothing sent); Generate = send it (Add right, and only for a
+   location listed in the API's EInvoice:HoSalesAllowedLoca). *@
+@Html.Partial("~/Views/HouseKeeping/_HkHead.cshtml")
+
+<div id="hkAnchor"></div>
+<div class="hk-src">
+    <a href="#" id="btnShow"><i class="fa fa-refresh"></i> Refresh</a>
+    <a href="#" id="btnCheck" title="Build the request and show it; nothing is sent"><i class="fa fa-search"></i> Preview</a>
+    <a href="#" id="btnPost" title="Send to the e-invoice service"><i class="fa fa-paper-plane"></i> Generate</a>
+    <a href="#" id="btnRevert"><i class="fa fa-undo"></i> Revert</a>
+</div>
+
+<div id="hkForm">
+    <div class="hk-form">
+        <div class="hk-f w20"><label>Unit <span class="req">*</span></label><div id="UNIT_holder"></div></div>
+        <div class="hk-f w15">
+            <label>From Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="FromDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.Today" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#FromDate" /></div>
+        </div>
+        <div class="hk-f w15">
+            <label>To Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="ToDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.Today" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#ToDate" /></div>
+        </div>
+        <div class="hk-f w40">
+            <label>Party State</label>
+            <div class="hk-opts">
+                <label><input type="radio" name="STATE" value="A" checked /> All</label>
+                <label><input type="radio" name="STATE" value="E" /> Inter State</label>
+                <label><input type="radio" name="STATE" value="I" /> Intra State</label>
+            </div>
+        </div>
+        @if (tag == "S")
+        {
+            <div class="hk-f w100">
+                <div class="hk-opts">
+                    <label><input type="checkbox" id="WITH_EWB" /> With E-Way Bill</label>
+                    <label><input type="checkbox" id="OTHER" /> Include Other Invoice</label>
+                    <label><input type="checkbox" id="DNCN" /> Credit / Debit Note</label>
+                </div>
+            </div>
+        }
+        @if (tag == "A")
+        {
+            <div class="hk-f w40">
+                <div class="hk-opts">
+                    <label><input type="radio" name="GEN" value="N" checked /> IRN not generated</label>
+                    <label><input type="radio" name="GEN" value="Y" /> IRN generated</label>
+                </div>
+            </div>
+        }
+    </div>
+    <div class="hk-note" id="hkSendNote"></div>
+</div>
+
+<div id="hkResultPanel" class="panel" style="display:none">
+    <div class="panel-heading"><h4 class="panel-title"><a href="#hkResultBody" class="accordion-toggle" data-toggle="collapse" aria-expanded="true">Documents</a></h4></div>
+    <div id="hkResultBody" class="panel-collapse collapse show">
+        <div class="panel-body">
+            <div id="hkMsg" class="hk-msg">Pick the Unit and the period, then Refresh.</div>
+            <div style="margin-bottom:8px">
+                <a href="#" id="selAll" class="am-btn" style="display:inline-flex;height:34px"><i class="fa fa-check-square-o"></i> Select All</a>
+                <a href="#" id="selNone" class="am-btn" style="display:inline-flex;height:34px"><i class="fa fa-square-o"></i> Clear</a>
+            </div>
+            <div class="hk-grid-wrap">
+                <table class="hk-grid">
+                    <thead><tr><th></th><th>Doc No</th><th>Date</th><th>State</th><th>Party</th><th>Name</th><th>Type</th><th>Doc</th><th>IRN</th></tr></thead>
+                    <tbody id="gridBody"><tr><td colspan="9" class="hk-empty">No rows.</td></tr></tbody>
+                </table>
+            </div>
+            <div class="hk-foot" id="gridFoot">Showing 0</div>
+            <div id="hkErrors" class="hk-errors" style="display:none;margin-top:10px"></div>
+            <div id="hkOut"></div>
+        </div>
+    </div>
+</div>
+
+@Html.Partial("~/Views/HouseKeeping/_HkScripts.cshtml")
+<script>
+    $(function () {
+        var CAN_ADD = @((perm?.Add ?? false) ? "true" : "false");
+        var TAG = "@tag";
+        var URL_CALL = '@Url.Action("Call", screen)';
+        var rows = [], canSend = false;
+        HsReport.init({ title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)), fyFrom: "@ViewBag.FyFrom", fyTo: "@ViewBag.FyTo" });
+        HsReport.picker({ id: "UNIT", multiple: false, placeholder: "Select Unit", width: "420px",
+            data: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units.Select(u => new { CODE = u.CODE, DESCN = u.NAME }))), onChange: clearRows });
+        @if (units.Count == 1) { <text>$("#UNIT").val(@Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units[0].CODE)));</text> }
+        Hk.page({
+            title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)),
+            subtitle: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Subtitle)),
+            icon: "@ViewBag.Icon", buttons: ["#btnShow", "#btnCheck", "#btnPost", "#btnRevert"], closeUrl: '@Url.Action("Index", "Menu")'
+        });
+        $("#hkResultPanel .panel-title a").text("Documents");
+        Hk.enable("#btnCheck", false); Hk.enable("#btnPost", false);
+
+        function base() {
+            return { TAG: TAG, UNIT: HsReport.value("UNIT"), FROM_DATE: $("#FromDate").val(), TO_DATE: $("#ToDate").val(), STATE: $("input[name=STATE]:checked").val(),
+                     DNCN: $("#DNCN").is(":checked"), OTHER: $("#OTHER").is(":checked"), WITH_EWB: $("#WITH_EWB").is(":checked"), GENERATED: $("input[name=GEN]:checked").val() === "Y" };
+        }
+        function picked() { return $.map($.grep(rows, function (r) { return r._pick; }), function (r) { return { DocNo: r.DESP_NO, Type: r.TYPE }; }); }
+        function clearRows() { rows = []; render(); $("#hkOut").empty(); Hk.errors("#hkErrors", []); Hk.enable("#btnCheck", false); Hk.enable("#btnPost", false); }
+        $("#FromDate,#ToDate,input[name=STATE],input[name=GEN],#DNCN,#OTHER,#WITH_EWB").on("change", clearRows);
+        $("#DNCN").on("change", function () { if (this.checked) $("#OTHER,#WITH_EWB").prop("checked", false); });
+        function render() {
+            var h = [];
+            if (!rows.length) h.push('<tr><td colspan="9" class="hk-empty">No rows.</td></tr>');
+            $.each(rows, function (i, r) {
+                h.push('<tr data-i="' + i + '"><td><input type="checkbox" class="pick"' + (r._pick ? " checked" : "") + (r.IRN ? " disabled" : "") + '/></td><td class="code">' + Hk.esc(r.DESP_NO) +
+                    "</td><td>" + Hk.esc(r.DESP_DATE) + "</td><td>" + Hk.esc(r.PARTY_TYPE) + '</td><td class="code">' + Hk.esc(r.CODE) + "</td><td>" + Hk.esc(r.NAME) +
+                    "</td><td>" + Hk.esc(r.TRANS_TYPE) + '</td><td class="code">' + Hk.esc(r.TYPE) + '</td><td class="code" style="max-width:260px;overflow:hidden;text-overflow:ellipsis">' + Hk.esc(r.IRN) + "</td></tr>");
+            });
+            $("#gridBody").html(h.join(""));
+            var n = $.grep(rows, function (r) { return r._pick; }).length;
+            $("#gridFoot").text("Showing " + rows.length + (n ? " (" + n + " ticked)" : ""));
+            Hk.enable("#btnCheck", n > 0); Hk.enable("#btnPost", n > 0 && CAN_ADD && canSend);
+        }
+        $("#gridBody").on("change", "input.pick", function () { rows[$(this).closest("tr").data("i")]._pick = this.checked; render(); });
+        $("#selAll").on("click", function (e) { e.preventDefault(); $.each(rows, function (_, r) { if (!r.IRN) r._pick = true; }); render(); });
+        $("#selNone").on("click", function (e) { e.preventDefault(); $.each(rows, function (_, r) { r._pick = false; }); render(); });
+
+        $("#btnShow").on("click", function (e) {
+            e.preventDefault();
+            if (!HsReport.value("UNIT")) { Hk.alert("Select a Unit."); return; }
+            if (!HsReport.checkPeriod("FromDate", "ToDate")) return;
+            Hk.post(URL_CALL + "?what=PendingList", base()).done(function (d) {
+                rows = d.rows || []; canSend = !!d.canSend; render(); $("#hkOut").empty();
+                $("#hkSendNote").text(canSend ? "" : "Generate is switched off for this location (EInvoice:HoSalesAllowedLoca of the API). Preview builds the request without sending it.");
+                $("#hkMsg").removeClass("is-error").addClass("is-ok").text(rows.length + " document(s).");
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); });
+        });
+        $("#btnCheck").on("click", function (e) {
+            e.preventDefault();
+            var docs = picked();
+            if (!docs.length) { Hk.alert("Please Select from List"); return; }
+            Hk.post(URL_CALL + "?what=Generate", $.extend(base(), { SEND: false, DOCS: docs })).done(function (d) {
+                $("#hkMsg").removeClass("is-error").addClass("is-ok").text(d.message);
+                var txt = d.request || "";
+                try { txt = JSON.stringify(JSON.parse(txt), null, 2); } catch (x) { }
+                $("#hkOut").html('<pre class="hk-json"></pre>').find("pre").text(txt);
+                $("#amMode").text("PREVIEW");
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+        });
+        $("#btnPost").on("click", function (e) {
+            e.preventDefault();
+            var docs = picked();
+            if (!CAN_ADD) { Hk.alert("You do not have the Add right on this screen."); return; }
+            if (!canSend) { Hk.alert("Generate is switched off for this location."); return; }
+            if (!docs.length) { Hk.alert("Please Select from List"); return; }
+            Hk.confirm("Generate the e-invoice (IRN) of " + docs.length + " document(s)? An IRN made on the live service is a real e-invoice.", function () {
+                Hk.enable("#btnPost", false);
+                Hk.post(URL_CALL + "?what=Generate", $.extend(base(), { SEND: true, DOCS: docs })).done(function (d) {
+                    var msgs = $.map(d.notGenerated || [], function (x) { return x.docNo + ": " + (x.error || "not generated"); }).concat(d.saveErrors || []);
+                    Hk.errors("#hkErrors", msgs);
+                    $("#hkMsg").removeClass("is-error is-ok").addClass(d.success ? "is-ok" : "is-error").text(d.message);
+                    Hk.alert(d.message, d.success ? "green" : "red");
+                    $("#btnShow").trigger("click");
+                }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+            });
+        });
+        $("#btnRevert").on("click", function (e) { e.preventDefault(); clearRows(); });
+    });
+</script>

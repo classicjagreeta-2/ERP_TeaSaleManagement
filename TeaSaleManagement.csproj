@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -267,6 +267,19 @@
     <Content Include="Views\TeaSampleReceive\InsertOrUpdate.cshtml" />
     <Content Include="Views\TeaSampleReceive\_ListRows.cshtml" />
     <Compile Include="Controllers\HS\TeaTastingController.cs" />
+    <Compile Include="Controllers\HS\HouseKeeping\HouseKeepingControllers.cs" />
+    <Compile Include="Utility\XlsxSheet.cs" />
+    <Content Include="Content\downloads\103.234.116.64_90\HOSalesVerify.exe" />
+    <Content Include="Content\master-screen\master-screen.css" />
+    <Content Include="Content\master-screen\master-screen.js" />
+    <Content Include="Scripts\hs-housekeeping.js" />
+    <Content Include="Views\HouseKeeping\_HkHead.cshtml" />
+    <Content Include="Views\HouseKeeping\_HkScripts.cshtml" />
+    <Content Include="Views\HouseKeeping\Reco.cshtml" />
+    <Content Include="Views\HouseKeeping\Upload.cshtml" />
+    <Content Include="Views\HouseKeeping\GardenUgaiTransfer.cshtml" />
+    <Content Include="Views\HouseKeeping\ExportPosting.cshtml" />
+    <Content Include="Views\HouseKeeping\EInvoice.cshtml" />
     <Content Include="Views\TeaTasting\Index.cshtml" />
     <Content Include="Views\TeaTasting\InsertOrUpdate.cshtml" />
     <Content Include="Views\TeaTasting\_ListRows.cshtml" />
@@ -374,6 +387,8 @@
     <Compile Include="Utility\Cryptography.cs" />
     <Compile Include="Utility\DateHelper.cs" />
     <Compile Include="Utility\Helpers.cs" />
+    <Compile Include="Utility\LoginMachineLog.cs" />
+    <Compile Include="Utility\PcDetails.cs" />
     <Compile Include="Utility\RecordLock.cs" />
     <Compile Include="Utility\ActionFilterSessionCheck.cs" />
     <Compile Include="Utility\Enum.cs" />
