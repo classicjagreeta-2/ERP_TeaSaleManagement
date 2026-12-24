@@ -59,11 +59,19 @@ namespace TeaSaleManagement.Models
             return client;
         }
 
-        public static async Task<ResponseApiModel<TData>> PostAsync<TData>(string url, object model, Type type = null)
+        public static Task<ResponseApiModel<TData>> PostAsync<TData>(string url, object model, Type type = null) =>
+            PostContentAsync<TData>(url, JsonContent.Create(model), null);
+
+        // A body that already is JSON text (a Newtonsoft JObject cannot go through JsonContent.Create, which writes it as
+        // empty arrays) and / or a call that may run longer than HttpClient's 100 seconds (House Keeping postings).
+        public static Task<ResponseApiModel<TData>> PostJsonAsync<TData>(string url, string json, TimeSpan timeout) =>
+            PostContentAsync<TData>(url, new StringContent(json ?? "{}", System.Text.Encoding.UTF8, "application/json"), timeout);
+
+        private static async Task<ResponseApiModel<TData>> PostContentAsync<TData>(string url, HttpContent content, TimeSpan? timeout)
         {
             ResponseApiModel<TData> tdata = new ResponseApiModel<TData>();
-            JsonContent content = JsonContent.Create(model);
             var _client = NewClient();
+            if (timeout.HasValue) _client.Timeout = timeout.Value;
             _client.DefaultRequestHeaders.Add("x-module", "PacketTea");
             _client.DefaultRequestHeaders.Add("x-docyear", Utility.SessionHelper.GetUser().DocYear);
 

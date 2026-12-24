@@ -89,11 +89,13 @@
             render(p, p.multiple ? p.allText : (single ? p.rows[0].CODE : ""), p.rows.length ? p.placeholder : (p.emptyText || "None found"));
             if (single && p.onChange) p.onChange(p.rows[0].CODE, p.rows[0]);
             return p.rows;
-        }, function () {
+        }, function (xhr) {
             if (seq !== p.seq) return;
             p.rows = [];
             render(p, "", "-");
-            alertBox("Unable to load the list.");
+            // A lost session answers 440 with its own message (SessionRequiredAttribute).
+            var r = xhr && xhr.responseJSON;
+            alertBox(r && r.sessionExpired ? r.message : "Unable to load the list.");
         });
     }
 

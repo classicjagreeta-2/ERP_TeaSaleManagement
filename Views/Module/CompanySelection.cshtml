@@ -2,7 +2,7 @@
 
 @{
     Layout = null;
-    ViewBag.Title = "Classic ERP Packet Sales Export";
+    ViewBag.Title = "Classic ERP HO Sales";
     var ccUser = TeaSaleManagement.Utility.SessionHelper.GetUser();
     var ccUserName = ccUser.getUserfullName ?? "";
     var ccInitials = ccUserName.Length >= 2 ? ccUserName.Substring(0, 2).ToUpper() : ccUserName.ToUpper();

@@ -1,0 +1,140 @@
+@using TeaSaleManagement.Models.PT
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var units = (ViewBag.UnitList as List<UnitOption>) ?? new List<UnitOption>();
+    var perm = ViewBag.Permission as TeaSaleManagement.Helpers.AEDV;
+    string screen = ViewBag.Screen;
+}
+@* Invoice Reco. / Cost Centre Accounting / Brokerage Bill Reco. -- one view, the controller decides the API.
+   Check = the vouchers the re-transfer would post (nothing written); Post = delete + post them (Add right). *@
+@Html.Partial("~/Views/HouseKeeping/_HkHead.cshtml")
+
+<div id="hkAnchor"></div>
+<div class="hk-src">
+    <a href="#" id="btnCheck" title="List the vouchers that would be posted; nothing is written"><i class="fa fa-search"></i> Check</a>
+    <a href="#" id="btnPost" title="Re-transfer to Finance"><i class="fa fa-floppy-o"></i> Post</a>
+    <a href="#" id="btnRevert" title="Clear the result"><i class="fa fa-undo"></i> Revert</a>
+</div>
+
+<div id="hkForm">
+    <div class="hk-form">
+        <div class="hk-f w25">
+            <label>Unit <span class="req">*</span></label>
+            <div id="UNIT_holder"></div>
+        </div>
+        <div class="hk-f w15">
+            <label>From Date <span class="req">*</span></label>
+            <div class="date-field">
+                <input type="text" id="FromDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.FyFrom" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#FromDate" />
+            </div>
+        </div>
+        <div class="hk-f w15">
+            <label>To Date <span class="req">*</span></label>
+            <div class="date-field">
+                <input type="text" id="ToDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.Today" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#ToDate" />
+            </div>
+        </div>
+    </div>
+    <div class="hk-note">
+        @if (screen == "HoBrokerageReco")
+        {
+            <text>Brokerage / tea board bills (sale types 1SB and 4) of the period are posted as MB vouchers. Run Invoice Reco first: every bill's sales invoice must already be in Finance.</text>
+        }
+        else if (screen == "HoCostCentreReco")
+        {
+            <text>Own-unit transfer invoices (party type 01) to the parties of the inter-unit account link are re-posted to their inter-unit accounts.</text>
+        }
+        else
+        {
+            <text>Sales invoices of sale types 1SB and 4 (not own-unit) of the period: their vouchers are deleted and posted again; JST auction invoices also get the 0.1% TDS.</text>
+        }
+    </div>
+</div>
+
+<div id="hkResultPanel" class="panel" style="display:none">
+    <div class="panel-heading"><h4 class="panel-title"><a href="#hkResultBody" class="accordion-toggle" data-toggle="collapse" aria-expanded="true">Result</a></h4></div>
+    <div id="hkResultBody" class="panel-collapse collapse show">
+        <div class="panel-body">
+            <div id="hkMsg" class="hk-msg">Pick the Unit and the period, then Check.</div>
+            <div id="hkSummary" class="hk-summary"></div>
+            <div id="hkErrors" class="hk-errors" style="display:none"></div>
+            <div id="hkVouchers"></div>
+        </div>
+    </div>
+</div>
+
+@Html.Partial("~/Views/HouseKeeping/_HkScripts.cshtml")
+<script>
+    $(function () {
+        var CAN_ADD = @((perm?.Add ?? false) ? "true" : "false");
+        var URL_CALL = '@Url.Action("Call", screen)';
+        var checkedKey = null;
+
+        HsReport.init({ title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)), fyFrom: "@ViewBag.FyFrom", fyTo: "@ViewBag.FyTo" });
+        HsReport.picker({
+            id: "UNIT", multiple: false, placeholder: "Select Unit", width: "420px",
+            data: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units.Select(u => new { CODE = u.CODE, DESCN = u.NAME }))),
+            onChange: function () { reset(); }
+        });
+        @if (units.Count == 1) { <text>$("#UNIT").val(@Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units[0].CODE)));</text> }
+
+        Hk.page({
+            title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)),
+            subtitle: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Subtitle)),
+            icon: "@ViewBag.Icon", buttons: ["#btnCheck", "#btnPost", "#btnRevert"], closeUrl: '@Url.Action("Index", "Menu")'
+        });
+        Hk.enable("#btnPost", false);
+
+        function key() { return [HsReport.value("UNIT"), $("#FromDate").val(), $("#ToDate").val()].join("|"); }
+        function body(post) { return { UNIT: HsReport.value("UNIT"), FROM_DATE: $("#FromDate").val(), TO_DATE: $("#ToDate").val(), POST: post }; }
+        function reset() {
+            checkedKey = null; Hk.enable("#btnPost", false);
+            $("#hkMsg").removeClass("is-error is-ok").text("Pick the Unit and the period, then Check.");
+            $("#hkSummary,#hkVouchers").empty(); Hk.errors("#hkErrors", []);
+            $("#amMode").text("VIEW");
+        }
+        $("#FromDate,#ToDate").on("change", reset);
+
+        function show(d, posted) {
+            $("#hkMsg").removeClass("is-error is-ok").addClass(d.success ? "is-ok" : "is-error").text(d.message || "");
+            var chips = [["Vouchers", (d.vouchers || []).length], ["Total", Hk.f2(d.total)], ["Errors", (d.errors || []).length, (d.errors || []).length > 0]];
+            if (d.invoices != null) chips.unshift(["Invoices", d.invoices]);
+            if (d.bills != null) chips.unshift(["Bills", d.bills]);
+            if (d.challans) chips.push(["Challans (no voucher)", d.challans]);
+            Hk.summary("#hkSummary", chips);
+            Hk.errors("#hkErrors", d.errors);
+            Hk.vouchers("#hkVouchers", d.vouchers);
+            $("#amMode").text(posted ? "POSTED" : "CHECKED");
+        }
+
+        $("#btnCheck").on("click", function (e) {
+            e.preventDefault();
+            if (!HsReport.value("UNIT")) { Hk.alert("Select a Unit."); return; }
+            if (!HsReport.checkPeriod("FromDate", "ToDate")) return;
+            $("#hkMsg").removeClass("is-error is-ok").text("Checking...");
+            Hk.post(URL_CALL + "?what=Run", body(false)).done(function (d) {
+                show(d, false);
+                checkedKey = d.success && (d.vouchers || []).length ? key() : null;
+                Hk.enable("#btnPost", CAN_ADD && !!checkedKey);
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); });
+        });
+
+        $("#btnPost").on("click", function (e) {
+            e.preventDefault();
+            if (!CAN_ADD) { Hk.alert("You do not have the Add right on this screen."); return; }
+            if (checkedKey !== key()) { Hk.alert("Check the period first."); return; }
+            Hk.confirm("Are you sure? The vouchers of this period are deleted and posted again in Finance.", function () {
+                $("#hkMsg").removeClass("is-error is-ok").text("Posting...");
+                Hk.enable("#btnPost", false);
+                Hk.post(URL_CALL + "?what=Run", body(true)).done(function (d) {
+                    show(d, true); checkedKey = null;
+                    Hk.alert(d.message, "green");
+                }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+            });
+        });
+
+        $("#btnRevert").on("click", function (e) { e.preventDefault(); reset(); });
+    });
+</script>
