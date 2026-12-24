@@ -1,0 +1,234 @@
+@using TeaSaleManagement.Models.PT
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var perm = ViewBag.Permission as TeaSaleManagement.Helpers.AEDV;
+    var units = (ViewBag.UnitList as List<UnitOption>) ?? new List<UnitOption>();
+    string screen = ViewBag.Screen;
+}
+@* Garden Ugai Transfer (VB trn_garden_ugai_transfer). Show = the garden's invoices / credit notes; tick rows and key the
+   HO Ugai / broker codes; Check = the JA journals (nothing written); Transfer = post them (Add right). *@
+@Html.Partial("~/Views/HouseKeeping/_HkHead.cshtml")
+
+<div id="hkAnchor"></div>
+<div class="hk-src">
+    <a href="#" id="btnShow" title="List the invoices"><i class="fa fa-list"></i> Show</a>
+    <a href="#" id="btnCheck" title="List the journals the transfer would post; nothing is written"><i class="fa fa-search"></i> Check</a>
+    <a href="#" id="btnPost" title="Transfer the ticked invoices"><i class="fa fa-floppy-o"></i> Transfer</a>
+    <a href="#" id="btnRevert" title="Clear"><i class="fa fa-undo"></i> Revert</a>
+</div>
+
+<div id="hkForm">
+    <div class="hk-form">
+        <div class="hk-f w20"><label>Unit <span class="req">*</span></label><div id="UNIT_holder"></div></div>
+        <div class="hk-f w25"><label>Garden <span class="req">*</span></label><div id="GARDEN_holder"></div></div>
+        <div class="hk-f w20"><label>Party Type <span class="req">*</span></label><div id="PTYPE_holder"></div></div>
+        <div class="hk-f w20">
+            <label>Destination</label>
+            <input type="text" id="DEST" class="form-control" autocomplete="off" placeholder="All" />
+            <div class="hk-name" id="DEST_NAME"></div>
+        </div>
+        <div class="hk-f w15">
+            <label>From Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="FromDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.FyFrom" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#FromDate" /></div>
+        </div>
+        <div class="hk-f w15">
+            <label>To Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="ToDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.Today" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#ToDate" /></div>
+        </div>
+        <div class="hk-f w30">
+            <label>Documents</label>
+            <div class="hk-opts">
+                <label><input type="radio" name="DOCTYPE" value="I" checked /> Invoice</label>
+                <label><input type="radio" name="DOCTYPE" value="C" /> Credit Note</label>
+                <label><input type="checkbox" id="PENDING" checked /> Not transferred only</label>
+            </div>
+        </div>
+        <div class="hk-f w15">
+            <label>Transfer Date <span class="req">*</span></label>
+            <div class="date-field"><input type="text" id="DocDate" class="form-control sr-date" autocomplete="off" data-default="@ViewBag.Today" />
+                <img src="@Url.Content("~/libraries/assetspo/images/calendar.png")" alt="calendar" class="calendar-icon sr-cal" data-target="#DocDate" /></div>
+        </div>
+    </div>
+    <div class="hk-form">
+        <div class="hk-f w25"><label>Garden A/c <span class="req">*</span></label><input type="text" id="GARDEN_ACC" class="form-control acc" autocomplete="off" /><div class="hk-name" id="GARDEN_ACC_NAME"></div></div>
+        <div class="hk-f w15"><label>Ref (Garden A/c)</label><input type="text" id="CR_REF" class="form-control ref" data-acc="GARDEN_ACC" autocomplete="off" /><div class="hk-name" id="CR_REF_NAME"></div></div>
+        <div class="hk-f w25"><label>Purchase A/c <span class="req" id="purReq">*</span></label><input type="text" id="PUR_ACC" class="form-control acc" autocomplete="off" /><div class="hk-name" id="PUR_ACC_NAME"></div></div>
+        <div class="hk-f w15"><label>Ref (Purchase A/c)</label><input type="text" id="DR_REF" class="form-control ref" data-acc="PUR_ACC" autocomplete="off" /><div class="hk-name" id="DR_REF_NAME"></div></div>
+    </div>
+    <div class="hk-form">
+        <div class="hk-f w20"><label>CGST A/c</label><input type="text" id="CGST_ACC" class="form-control acc" autocomplete="off" /><div class="hk-name" id="CGST_ACC_NAME"></div></div>
+        <div class="hk-f w15"><label>CGST Ref</label><input type="text" id="CGST_REF" class="form-control ref" data-acc="CGST_ACC" autocomplete="off" /><div class="hk-name" id="CGST_REF_NAME"></div></div>
+        <div class="hk-f w20"><label>SGST A/c</label><input type="text" id="SGST_ACC" class="form-control acc" autocomplete="off" /><div class="hk-name" id="SGST_ACC_NAME"></div></div>
+        <div class="hk-f w15"><label>SGST Ref</label><input type="text" id="SGST_REF" class="form-control ref" data-acc="SGST_ACC" autocomplete="off" /><div class="hk-name" id="SGST_REF_NAME"></div></div>
+        <div class="hk-f w20"><label>IGST A/c</label><input type="text" id="IGST_ACC" class="form-control acc" autocomplete="off" /><div class="hk-name" id="IGST_ACC_NAME"></div></div>
+        <div class="hk-f w15"><label>IGST Ref</label><input type="text" id="IGST_REF" class="form-control ref" data-acc="IGST_ACC" autocomplete="off" /><div class="hk-name" id="IGST_REF_NAME"></div></div>
+    </div>
+    <div class="hk-note" id="hkNote"></div>
+</div>
+
+<div id="hkResultPanel" class="panel" style="display:none">
+    <div class="panel-heading"><h4 class="panel-title"><a href="#hkResultBody" class="accordion-toggle" data-toggle="collapse" aria-expanded="true">Invoices</a></h4></div>
+    <div id="hkResultBody" class="panel-collapse collapse show">
+        <div class="panel-body">
+            <div id="hkMsg" class="hk-msg">Pick the garden, party type and period, then Show.</div>
+            <div style="margin-bottom:8px">
+                <a href="#" id="selAll" class="am-btn" style="display:inline-flex;height:34px"><i class="fa fa-check-square-o"></i> Select All</a>
+                <a href="#" id="selNone" class="am-btn" style="display:inline-flex;height:34px"><i class="fa fa-square-o"></i> Clear</a>
+            </div>
+            <div class="hk-grid-wrap">
+                <table class="hk-grid" id="grid">
+                    <thead><tr><th></th><th>Inv No</th><th>Date</th><th>Party</th><th>Party Name</th><th>Type</th><th>Destination</th><th>Broker</th>
+                        <th class="num">Qty</th><th class="num">Amount</th><th class="num">SGST</th><th class="num">CGST</th><th class="num">IGST</th><th class="num">Total</th>
+                        <th>HO Ugai Code</th><th>A/c Name</th><th>Broker Code</th><th>Ref</th><th>Voucher</th><th>Vou. Date</th></tr></thead>
+                    <tbody id="gridBody"><tr><td colspan="20" class="hk-empty">No rows.</td></tr></tbody>
+                </table>
+            </div>
+            <div class="hk-foot" id="gridFoot">Showing 0</div>
+            <div id="hkSummary" class="hk-summary" style="margin-top:12px"></div>
+            <div id="hkErrors" class="hk-errors" style="display:none"></div>
+            <div id="hkVouchers"></div>
+        </div>
+    </div>
+</div>
+
+@Html.Partial("~/Views/HouseKeeping/_HkScripts.cshtml")
+<script>
+    $(function () {
+        var CAN_ADD = @((perm?.Add ?? false) ? "true" : "false");
+        var URL_CALL = '@Url.Action("Call", screen)', URL_LOOKUP = '@Url.Action("Lookup", screen)';
+        var rows = [], checkedKey = null;
+
+        HsReport.init({ title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)), fyFrom: "@ViewBag.FyFrom", fyTo: "@ViewBag.FyTo" });
+        HsReport.picker({ id: "UNIT", multiple: false, placeholder: "Select Unit", width: "420px",
+            data: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units.Select(u => new { CODE = u.CODE, DESCN = u.NAME }))) });
+        @if (units.Count == 1) { <text>$("#UNIT").val(@Html.Raw(TeaSaleManagement.ScriptJson.Serialize(units[0].CODE)));</text> }
+        HsReport.picker({ id: "GARDEN", multiple: false, placeholder: "Select Garden", width: "420px", load: function () { return $.getJSON(URL_LOOKUP, { what: "GetGardens" }); }, onChange: clearRows });
+        HsReport.picker({ id: "PTYPE", multiple: false, placeholder: "Select Party Type", load: function () { return $.getJSON(URL_LOOKUP, { what: "GetPartyTypes" }); }, onChange: function () { clearRows(); purReq(); } });
+
+        Hk.page({
+            title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)),
+            subtitle: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Subtitle)),
+            icon: "@ViewBag.Icon", buttons: ["#btnShow", "#btnCheck", "#btnPost", "#btnRevert"], closeUrl: '@Url.Action("Index", "Menu")'
+        });
+        Hk.enable("#btnCheck", false); Hk.enable("#btnPost", false);
+        $("#hkResultPanel .panel-title a").text("Invoices");
+
+        var ACC_FIELDS = [{ name: "ACCODE", text: "A/c Code", width: "130px" }, { name: "ACNAME", text: "A/c Name", width: "320px" }, { name: "REF_ORA", text: "Ref", width: "50px" }];
+        Hk.remotePicker({ id: "DEST", url: URL_LOOKUP + "?what=GetDestinations", key: "CODE", name: "DESCN", nameId: "DEST_NAME",
+            fields: [{ name: "CODE", text: "Code", width: "90px" }, { name: "DESCN", text: "Destination", width: "260px" }], onPick: clearRows });
+        var refPickers = {};
+        $(".acc").each(function () {
+            var accId = this.id;
+            Hk.remotePicker({ id: this.id, url: URL_LOOKUP + "?what=GetAccounts", key: "ACCODE", name: "ACNAME", nameId: this.id + "_NAME", fields: ACC_FIELDS,
+                // The references offered belong to the account: a new account starts with an empty reference.
+                onPick: function () { resetCheck(); if (refPickers[accId]) refPickers[accId].reset(); } });
+        });
+        $(".ref").each(function () {
+            var acc = $(this).data("acc");
+            refPickers[acc] = Hk.remotePicker({ id: this.id, url: URL_LOOKUP + "?what=GetRefs", key: "CD", name: "NAM", nameId: this.id + "_NAME",
+                fields: [{ name: "CD", text: "Ref", width: "90px" }, { name: "NAM", text: "Name", width: "260px" }],
+                params: function () { return { accode: $.trim($("#" + acc).val()) }; }, onPick: resetCheck });
+        });
+
+        function purReq() { $("#purReq").toggle(HsReport.value("PTYPE") !== "03"); }
+        function listBody() {
+            return { GARDEN: HsReport.value("GARDEN"), PARTY_TYPE: HsReport.value("PTYPE"), DESTINATION: $.trim($("#DEST").val()),
+                     FROM_DATE: $("#FromDate").val(), TO_DATE: $("#ToDate").val(), DOC_TYPE: $("input[name=DOCTYPE]:checked").val(), PENDING_ONLY: $("#PENDING").is(":checked") };
+        }
+        function resetCheck() { checkedKey = null; Hk.enable("#btnPost", false); $("#hkSummary,#hkVouchers").empty(); Hk.errors("#hkErrors", []); }
+        function clearRows() { rows = []; render(); resetCheck(); Hk.enable("#btnCheck", false); }
+        $("#FromDate,#ToDate,#PENDING,input[name=DOCTYPE]").on("change", clearRows);
+        $("#DocDate").on("change", resetCheck);
+
+        function render() {
+            var h = [];
+            if (!rows.length) h.push('<tr><td colspan="20" class="hk-empty">No rows.</td></tr>');
+            $.each(rows, function (i, r) {
+                var done = !!r.VOU_NO;
+                h.push('<tr class="' + (done ? "hk-done" : "") + '" data-i="' + i + '"><td><input type="checkbox" class="pick"' + (done ? " disabled title='Transfer Done'" : "") + (r._pick ? " checked" : "") + "/></td>" +
+                    '<td class="code">' + Hk.esc(r.DESP_NO) + "</td><td>" + Hk.esc(r.DESP_DATE) + '</td><td class="code">' + Hk.esc(r.PCODE) + "</td><td>" + Hk.esc(r.PARTY_NAME) +
+                    "</td><td>" + Hk.esc(r.PARTY_TYPE) + "</td><td>" + Hk.esc(r.DESTINATION) + "</td><td>" + Hk.esc(r.BROKER_NAME || r.BROKER) +
+                    '</td><td class="num">' + Hk.f3(r.QTY) + '</td><td class="num">' + Hk.f2(r.AMOUNT) + '</td><td class="num">' + Hk.f2(r.SGST_AMT) + '</td><td class="num">' + Hk.f2(r.CGST_AMT) +
+                    '</td><td class="num">' + Hk.f2(r.IGST_AMT) + '</td><td class="num">' + Hk.f2(r.TOT_AMT) +
+                    '</td><td><input class="hk-cell sub" maxlength="6" value="' + Hk.esc(r.SUBCODE) + '"' + (done ? " disabled" : "") + "/></td><td>" + Hk.esc(r.ACNAME) +
+                    '</td><td><input class="hk-cell brk" maxlength="6" value="' + Hk.esc(r.BROKER) + '"' + (done ? " disabled" : "") + '/></td>' +
+                    '<td><input class="hk-cell rf" maxlength="7" value="' + Hk.esc(r.REF_ORA || "") + '"' + (done ? " disabled" : "") + "/></td>" +
+                    '<td class="code">' + Hk.esc(r.VOU_NO) + "</td><td>" + Hk.esc(r.VOU_DT) + "</td></tr>");
+            });
+            $("#gridBody").html(h.join(""));
+            var picked = $.grep(rows, function (r) { return r._pick; }).length;
+            $("#gridFoot").text("Showing " + rows.length + (picked ? " (" + picked + " ticked)" : ""));
+        }
+        $("#gridBody").on("change", "input.pick", function () { rows[$(this).closest("tr").data("i")]._pick = this.checked; resetCheck(); render(); });
+        $("#gridBody").on("change", "input.sub,input.brk,input.rf", function () {
+            var r = rows[$(this).closest("tr").data("i")];
+            if ($(this).hasClass("sub")) r.SUBCODE = $.trim(this.value).toUpperCase();
+            if ($(this).hasClass("brk")) r.BROKER = $.trim(this.value).toUpperCase();
+            if ($(this).hasClass("rf")) r.REF_ORA = $.trim(this.value).toUpperCase();
+            resetCheck();
+        });
+        $("#selAll").on("click", function (e) { e.preventDefault(); $.each(rows, function (_, r) { if (!r.VOU_NO) r._pick = true; }); resetCheck(); render(); });
+        $("#selNone").on("click", function (e) { e.preventDefault(); $.each(rows, function (_, r) { r._pick = false; }); resetCheck(); render(); });
+
+        $("#btnShow").on("click", function (e) {
+            e.preventDefault();
+            if (!HsReport.value("GARDEN")) { Hk.alert("Select the Garden."); return; }
+            if (!HsReport.value("PTYPE")) { Hk.alert("Please select party Type First"); return; }
+            if (!HsReport.checkPeriod("FromDate", "ToDate")) return;
+            $("#hkMsg").removeClass("is-error is-ok").text("Loading...");
+            Hk.post(URL_CALL + "?what=List", listBody()).done(function (d) {
+                rows = d.rows || []; resetCheck(); render();
+                $("#hkNote").text(d.note || "");
+                $("#hkMsg").addClass("is-ok").text(rows.length + " document(s). Tick the ones to transfer, then Check.");
+                Hk.enable("#btnCheck", rows.length > 0);
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); });
+        });
+
+        function postBody(post) {
+            var b = listBody();
+            $.extend(b, {
+                UNIT: HsReport.value("UNIT"), DOC_DATE: $("#DocDate").val(), POST: post,
+                PUR_ACC: $.trim($("#PUR_ACC").val()), DR_REF: $.trim($("#DR_REF").val()), GARDEN_ACC: $.trim($("#GARDEN_ACC").val()), CR_REF: $.trim($("#CR_REF").val()),
+                CGST_ACC: $.trim($("#CGST_ACC").val()), CGST_REF: $.trim($("#CGST_REF").val()), SGST_ACC: $.trim($("#SGST_ACC").val()), SGST_REF: $.trim($("#SGST_REF").val()),
+                IGST_ACC: $.trim($("#IGST_ACC").val()), IGST_REF: $.trim($("#IGST_REF").val()),
+                ROWS: $.map($.grep(rows, function (r) { return r._pick; }), function (r) { return { DESP_NO: r.DESP_NO, DESP_DATE: r.DESP_DATE, SUBCODE: r.SUBCODE, REF_ORA: r.REF_ORA || "", BROK_CODE: r.BROKER }; })
+            });
+            return b;
+        }
+        function show(d, posted) {
+            $("#hkMsg").removeClass("is-error is-ok").addClass(d.success ? "is-ok" : "is-error").text(d.message || "");
+            Hk.summary("#hkSummary", [["Journals", (d.vouchers || []).length], ["Total", Hk.f2(d.total)], ["Errors", (d.errors || []).length, (d.errors || []).length > 0]]);
+            Hk.errors("#hkErrors", d.errors);
+            Hk.vouchers("#hkVouchers", d.vouchers);
+            $("#amMode").text(posted ? "TRANSFERRED" : "CHECKED");
+        }
+        $("#btnCheck").on("click", function (e) {
+            e.preventDefault();
+            if (!HsReport.value("UNIT")) { Hk.alert("Select a Unit."); return; }
+            var b = postBody(false);
+            if (!b.ROWS.length) { Hk.alert("Tick the invoices to transfer."); return; }
+            $("#hkMsg").removeClass("is-error is-ok").text("Checking...");
+            Hk.post(URL_CALL + "?what=Transfer", b).done(function (d) {
+                show(d, false);
+                checkedKey = d.success && (d.vouchers || []).length ? JSON.stringify(postBody(true)) : null;
+                Hk.enable("#btnPost", CAN_ADD && !!checkedKey);
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+        });
+        $("#btnPost").on("click", function (e) {
+            e.preventDefault();
+            if (!CAN_ADD) { Hk.alert("You do not have the Add right on this screen."); return; }
+            var b = postBody(true);
+            if (checkedKey !== JSON.stringify(b)) { Hk.alert("Check the transfer first."); return; }
+            Hk.confirm("Transfer " + b.ROWS.length + " document(s) to the HO accounts?", function () {
+                Hk.enable("#btnPost", false);
+                Hk.post(URL_CALL + "?what=Transfer", b).done(function (d) {
+                    show(d, true); checkedKey = null; Hk.alert(d.message, "green"); $("#btnShow").trigger("click");
+                }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+            });
+        });
+        $("#btnRevert").on("click", function (e) { e.preventDefault(); clearRows(); $("#hkMsg").removeClass("is-error is-ok").text("Pick the garden, party type and period, then Show."); });
+        purReq();
+    });
+</script>
