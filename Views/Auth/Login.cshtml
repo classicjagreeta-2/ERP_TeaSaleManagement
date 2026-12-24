@@ -11,7 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="~/Content/libraries/assets/images/favicon.ico" type="image/x-icon">
 
-    <title>Classic ERP Packet Sales Export - @System.Configuration.ConfigurationManager.AppSettings["DatabaseType"]</title>
+    <title>Classic ERP HO Sales - @System.Configuration.ConfigurationManager.AppSettings["DatabaseType"]</title>
 
     @* Design only (2026-11-03): Classic navy #002164 / orange #FE4D00 split layout. Self-contained - no Bootstrap,
        no new files. Field names, ids, the Ajax form and every script below are unchanged; see CLAUDE.md. *@
@@ -114,6 +114,10 @@
         .cc-link { font-size: .87rem; font-weight: 600; color: var(--cc-navy); text-decoration: none; transition: color var(--cc-ease); }
         .cc-link:hover { color: var(--cc-orange); }
 
+        .cc-consent { display: flex; align-items: flex-start; gap: .6rem; margin-bottom: 1.25rem; font-size: .8rem; line-height: 1.45; color: var(--cc-muted); cursor: pointer; }
+        .cc-consent input { flex: none; width: 16px; height: 16px; margin-top: .1rem; accent-color: var(--cc-navy); cursor: pointer; }
+        .cc-consent input:focus-visible { outline: none; box-shadow: var(--cc-ring); }
+
         .btn-signin {
             width: 100%; height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: .6rem;
             font: inherit; font-size: 1rem; font-weight: 600; color: #fff; cursor: pointer;
@@ -128,6 +132,8 @@
         .btn-signin[disabled] { opacity: .88; cursor: progress; transform: none; box-shadow: none; }
 
         #notification { display: block; color: #C62828; font-size: .85rem; margin-top: .75rem; }
+        .cc-verify { margin-top: 1.1rem; padding: .7rem .85rem; border: 1px solid #DDE3EE; border-radius: 10px; font-size: .8rem; line-height: 1.45; color: var(--cc-muted); }
+        .cc-verify .cc-link { font-size: .85rem; }
         .secure-note { display: flex; align-items: center; justify-content: center; gap: .45rem; font-size: .78rem; color: var(--cc-muted); margin-top: 1.75rem; }
         .mobile-foot { text-align: center; font-size: .78rem; color: var(--cc-muted); padding-top: 2rem; }
         @@media (min-width: 992px) { .mobile-foot { display: none; } }
@@ -230,6 +236,11 @@
             <div class="cc-row">
                 <a href="#" class="cc-link">Reset password?</a>
             </div>
+            <input type="hidden" name="machineInfo" id="machineInfo" />
+            <label class="cc-consent" for="consent">
+                <input type="checkbox" name="consent" id="consent" value="true" required />
+                <span>I agree that this ERP records my user name, login time, IP address and this computer's details (operating system, processor cores, memory, screen, time zone, graphics card, browser, and the computer name, MAC address and computer ID if I verify this computer) when I sign in, and keeps an ID in this browser to recognise this computer.</span>
+            </label>
             <button type="submit" class="btn-signin has-spinner notification" id="btnsubmit">Sign in</button>
             @*@Html.ValidationSummary()*@
             if (!string.IsNullOrEmpty(ViewBag.ErrorMsg))
@@ -250,6 +261,17 @@
             <label style="font:bold;color:red" id="notification"></label>
         }
         @*@Html.ValidationMessage("CustomError", new { @class = "text-danger" })*@
+        @if (ViewBag.VerifiedPc != null)
+        {
+            <div class="cc-verify">This computer is verified: <strong>@ViewBag.VerifiedPc</strong></div>
+        }
+        else if (ViewBag.VerifyProgram != null)
+        {
+            <div class="cc-verify">
+                <a class="cc-link" href="@Url.Content((string)ViewBag.VerifyProgram)" download>Verify this computer (optional)</a><br />
+                Download and run this small program once. It shows the computer name, MAC address and computer ID, and sends them only if you agree.
+            </div>
+        }
 
                 <p class="secure-note"><i class="fas fa-shield-alt" aria-hidden="true"></i> Secured connection &middot; Your session is encrypted</p>
             </div>
@@ -269,6 +291,32 @@
                 btn.innerHTML = show ? '<i class="far fa-eye-slash"></i>' : '<i class="far fa-eye"></i>';
                 btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
             });
+        })();
+    </script>
+
+    <script>
+        // Computer details for the login log. Read only on Sign in, and only when the consent box is ticked.
+        (function () {
+            var consent = document.getElementById("consent"), info = document.getElementById("machineInfo");
+            consent.form.addEventListener("submit", function () {
+                info.value = "";
+                if (!consent.checked) return;
+                var gpu = "", zone = "";
+                try {
+                    var gl = document.createElement("canvas").getContext("webgl");
+                    var ext = gl.getExtension("WEBGL_debug_renderer_info");
+                    gpu = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+                } catch (e) { }
+                try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { }
+                info.value = [
+                    "OS=" + (navigator.platform || ""),
+                    "Cores=" + (navigator.hardwareConcurrency || ""),
+                    "RAM=" + (navigator.deviceMemory || ""),
+                    "Screen=" + screen.width + "x" + screen.height + "x" + screen.colorDepth,
+                    "TimeZone=" + zone,
+                    "GPU=" + gpu
+                ].join("; ");
+            }, true); // capture: filled before the Ajax form reads its fields
         })();
     </script>
 

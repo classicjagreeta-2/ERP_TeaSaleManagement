@@ -1,0 +1,178 @@
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var perm = ViewBag.Permission as TeaSaleManagement.Helpers.AEDV;
+    string screen = ViewBag.Screen;
+    bool bank = (string)ViewBag.Kind == "BANK";
+}
+@* Bank Transaction Upload / Payment Upload From Auction. Check = read the sheet and list the vouchers / payments
+   (nothing written); Upload = post them (Add right). The voucher type is fixed to CM, as in VB. *@
+@Html.Partial("~/Views/HouseKeeping/_HkHead.cshtml")
+
+<div id="hkAnchor"></div>
+<div class="hk-src">
+    <a href="#" id="btnCheck" title="Read the sheet and check it; nothing is written"><i class="fa fa-search"></i> Check</a>
+    <a href="#" id="btnPost" title="Upload the vouchers to Finance"><i class="fa fa-upload"></i> Upload</a>
+    <a href="#" id="btnRevert" title="Clear"><i class="fa fa-undo"></i> Revert</a>
+</div>
+
+<div id="hkForm">
+    <div class="hk-form">
+        <div class="hk-f w40">
+            <label>Upload Type <span class="req">*</span></label>
+            <div class="hk-opts">
+                @if (bank)
+                {
+                    <label><input type="radio" name="MODE" value="A" checked /> CMS - Auction</label>
+                    <label><input type="radio" name="MODE" value="O" /> Other than Auction</label>
+                    <label><input type="radio" name="MODE" value="T" /> Transfer (Sheet2)</label>
+                }
+                else
+                {
+                    <label><input type="radio" name="MODE" value="B" checked /> Tea Board</label>
+                    <label><input type="radio" name="MODE" value="F" /> Tea Forge</label>
+                }
+            </div>
+        </div>
+        <div class="hk-f w20">
+            <label>Voucher Type</label>
+            <input type="text" class="form-control" value="CM - CMS Bank Receipt" disabled />
+        </div>
+        <div class="hk-f w25">
+            <label>Bank Code <span class="req" id="bankReq">*</span></label>
+            <input type="text" id="BANK_CODE" class="form-control" autocomplete="off" placeholder="Bank a/c (02...)" />
+            <div class="hk-name" id="BANK_NAME"></div>
+        </div>
+        <div class="hk-f w40">
+            <label>Excel File (.xlsx) <span class="req">*</span></label>
+            <input type="file" id="FILE" class="form-control" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+        </div>
+    </div>
+    <div class="hk-note" id="hkHint"></div>
+</div>
+
+<div id="hkResultPanel" class="panel" style="display:none">
+    <div class="panel-heading"><h4 class="panel-title"><a href="#hkResultBody" class="accordion-toggle" data-toggle="collapse" aria-expanded="true">Result</a></h4></div>
+    <div id="hkResultBody" class="panel-collapse collapse show">
+        <div class="panel-body">
+            <div id="hkMsg" class="hk-msg">Select the file, then Check.</div>
+            <div id="hkSummary" class="hk-summary"></div>
+            <div id="hkErrors" class="hk-errors" style="display:none"></div>
+            <div id="hkPayments"></div>
+            <div id="hkVouchers"></div>
+        </div>
+    </div>
+</div>
+
+@Html.Partial("~/Views/HouseKeeping/_HkScripts.cshtml")
+<script>
+    $(function () {
+        var CAN_ADD = @((perm?.Add ?? false) ? "true" : "false");
+        var BANK_SCREEN = @(bank ? "true" : "false");
+        var URL_UPLOAD = '@Url.Action("Upload", screen)';
+        var URL_BANK = '@Url.Action("Lookup", screen)?what=GetBank';
+        var HINTS = BANK_SCREEN ? {
+            A: "Sheet1 headings: cr_acode, cr_subcode, reference_no, C_D_Falg, DR_ACCODE (bank), transaction_date, ref_code, cost_code, amount, bank_name, CHQ_no, CHQ_DATE. The bank comes from DR_ACCODE.",
+            O: "Sheet1 headings: col_id, COL_DT, subcode_erp, BILLNO, bdate, amount, Bkcode, BANK, cost_centre. One voucher per col_id on the Bank Code above.",
+            T: "Sheet2 headings as CMS - Auction (cr_subcode, reference_no, C_D_Falg, DR_ACCODE, transaction_date, amount ...)."
+        } : {
+            B: "Tea Board file, Sheet1 headings: invoice_no, Invoice_date, BANK_UTR, BANK_date, Amount_paid, broker_acode, broker_subcode.",
+            F: "Tea Forge file (first heading \"Deal Identification No\"): columns 4 Auction Date, 25 Seller To Auctioneer Invoice No, 29 Seller Remittance Amount, 32 Seller Bank Remittance Ref; plus broker_acode, broker_subcode."
+        };
+        var checkedKey = null;
+
+        Hk.page({
+            title: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Title)),
+            subtitle: @Html.Raw(TeaSaleManagement.ScriptJson.Serialize((string)ViewBag.Subtitle)),
+            icon: "@ViewBag.Icon", buttons: ["#btnCheck", "#btnPost", "#btnRevert"], closeUrl: '@Url.Action("Index", "Menu")'
+        });
+        Hk.enable("#btnPost", false);
+        var bankPicker = Hk.remotePicker({
+            id: "BANK_CODE", url: URL_BANK, key: "ACODE", name: "ACNAME", nameId: "BANK_NAME",
+            fields: [{ name: "ACODE", text: "Code", width: "90px" }, { name: "ACNAME", text: "Bank", width: "260px" }, { name: "AC_NO", text: "A/c No", width: "140px" }, { name: "BRANCH", text: "Branch", width: "140px" }]
+        });
+
+        function mode() { return $("input[name=MODE]:checked").val(); }
+        function file() { var f = $("#FILE")[0]; return f && f.files && f.files[0]; }
+        function key() { var f = file(); return [mode(), $.trim($("#BANK_CODE").val()), f ? f.name + f.size + f.lastModified : ""].join("|"); }
+        function needsBank() { return !BANK_SCREEN || mode() === "O"; }
+        function reset() {
+            checkedKey = null; Hk.enable("#btnPost", false);
+            $("#hkMsg").removeClass("is-error is-ok").text("Select the file, then Check.");
+            $("#hkSummary,#hkVouchers,#hkPayments").empty(); Hk.errors("#hkErrors", []);
+            $("#amMode").text("VIEW");
+        }
+        function modeChanged() {
+            $("#hkHint").text(HINTS[mode()] || "");
+            $("#bankReq").toggle(needsBank());
+            if (!needsBank()) bankPicker.reset();
+            $("#BANK_CODE").prop("disabled", !needsBank());
+            if (!needsBank()) { $("#BANK_NAME").text("From the sheet (DR_ACCODE)"); } else if (!$("#BANK_CODE").val()) $("#BANK_NAME").text("");
+            reset();
+        }
+        $("input[name=MODE]").on("change", modeChanged);
+        $("#FILE").on("change", reset);
+        $("#hkForm").on("change", "#BANK_CODE", reset);
+        modeChanged();
+
+        function payments(list) {
+            if (BANK_SCREEN) return;
+            var h = ['<div class="hk-grid-wrap" style="margin-bottom:12px;max-height:260px"><table class="hk-grid"><thead><tr><th>Row</th><th>Invoice No</th><th>Invoice Date</th><th>UTR</th><th>Broker</th>' +
+                '<th class="num">Amount</th><th>Voucher</th><th>Date</th><th>Action</th></tr></thead><tbody>'];
+            if (!(list || []).length) h.push('<tr><td colspan="9" class="hk-empty">No payments.</td></tr>');
+            $.each(list || [], function (_, p) {
+                h.push("<tr><td>" + Hk.esc(p.ROWNO) + '</td><td class="code">' + Hk.esc(p.INVOICE_NO) + "</td><td>" + Hk.esc(p.INVOICE_DATE) + '</td><td class="code">' + Hk.esc(p.UTR) +
+                    '</td><td class="code">' + Hk.esc(p.BROKER) + '</td><td class="num">' + Hk.f2(p.AMOUNT) + '</td><td class="code">' + Hk.esc(p.VOU_NO) + "</td><td>" + Hk.esc(p.VOU_DT) +
+                    "</td><td>" + Hk.esc(p.ACTION) + "</td></tr>");
+            });
+            h.push("</tbody></table></div>");
+            $("#hkPayments").html(h.join(""));
+        }
+
+        function show(d, posted) {
+            $("#hkMsg").removeClass("is-error is-ok").addClass(d.success ? "is-ok" : "is-error").text(d.message || "");
+            Hk.summary("#hkSummary", [["Sheet rows", d.rows], ["Vouchers", (d.vouchers || []).length], ["Total", Hk.f2(d.total)], ["Errors", (d.errors || []).length, (d.errors || []).length > 0]]);
+            Hk.errors("#hkErrors", d.errors);
+            payments(d.payments);
+            Hk.vouchers("#hkVouchers", d.vouchers);
+            $("#amMode").text(posted ? "UPLOADED" : "CHECKED");
+        }
+
+        function send(post) {
+            var f = file();
+            if (!f) { Hk.alert("Select the Excel file to upload."); return null; }
+            if (/\.xls$/i.test(f.name)) { Hk.alert("This is an old Excel 97-2003 (.xls) file. Open it in Excel, use Save As > Excel Workbook (*.xlsx) and select that file."); return null; }
+            if (needsBank() && !$.trim($("#BANK_CODE").val())) { Hk.alert("Please Enter Valid Bank Code"); return null; }
+            var fd = new FormData();
+            fd.append("file", f); fd.append("mode", mode()); fd.append("bankCode", $.trim($("#BANK_CODE").val())); fd.append("post", post ? "true" : "false");
+            return Hk.postForm(URL_UPLOAD, fd);
+        }
+
+        $("#btnCheck").on("click", function (e) {
+            e.preventDefault();
+            var p = send(false);
+            if (!p) return;
+            $("#hkMsg").removeClass("is-error is-ok").text("Reading the sheet...");
+            p.done(function (d) {
+                show(d, false);
+                checkedKey = d.success && ((d.vouchers || []).length || (d.payments || []).length) ? key() : null;
+                Hk.enable("#btnPost", CAN_ADD && !!checkedKey);
+            }).fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); });
+        });
+
+        $("#btnPost").on("click", function (e) {
+            e.preventDefault();
+            if (!CAN_ADD) { Hk.alert("You do not have the Add right on this screen."); return; }
+            if (checkedKey !== key()) { Hk.alert("Check the file first."); return; }
+            Hk.confirm("Upload these vouchers to Finance?", function () {
+                var p = send(true);
+                if (!p) return;
+                Hk.enable("#btnPost", false);
+                $("#hkMsg").removeClass("is-error is-ok").text("Uploading...");
+                p.done(function (d) { show(d, true); checkedKey = null; Hk.alert(d.message, "green"); })
+                 .fail(function (r) { $("#hkMsg").removeClass("is-ok").addClass("is-error").text(r.message); Hk.alert(r.message); });
+            });
+        });
+
+        $("#btnRevert").on("click", function (e) { e.preventDefault(); $("#FILE").val(""); reset(); });
+    });
+</script>

@@ -8,6 +8,7 @@ using System.Web.Mvc;
 using TeaSaleManagement.Models;
 using TeaSaleManagement.Models.PT;
 using TeaSaleManagement.Models.Report;
+using TeaSaleManagement.Utility;
 using static TeaSaleManagement.Helpers;
 
 namespace TeaSaleManagement.Controllers
@@ -18,8 +19,10 @@ namespace TeaSaleManagement.Controllers
     /// them out through Models\Report (Graphics / HTML / Excel / Excel Checklist) or, for the printed invoices,
     /// Models\Report\HoSales.
     /// Rights: the screen's own USRACS_HOSALES row (AEDV.ForScreen); a report needs the View right -- checked
-    /// on the form and again on every output.
+    /// on the form and again on every output. A lost session is reported as such ([SessionRequired]), not as
+    /// "no permission".
     /// </summary>
+    [SessionRequired]
     public abstract class HoReportControllerBase : Controller
     {
         /// <summary>AEDV key = VBMENU_DONE.CONTROLLER of the menu row.</summary>
@@ -35,6 +38,21 @@ namespace TeaSaleManagement.Controllers
         protected bool CanView => Permission?.View ?? false;
 
         protected static string E(string s) => Uri.EscapeDataString(s ?? "");
+
+        /// <summary>
+        /// The outputs are posted to a new browser tab, where [SessionRequired]'s JSON would show as raw text:
+        /// a lost session gets the report's message page there. Runs before the attribute; everything else is left to it.
+        /// </summary>
+        protected override void OnActionExecuting(ActionExecutingContext filterContext)
+        {
+            var req = filterContext.HttpContext.Request;
+            if (req.HttpMethod == "POST" && !req.IsAjaxRequest() && SessionRequiredAttribute.IsLost(filterContext.HttpContext.Session))
+            {
+                filterContext.Result = Message(SessionRequiredAttribute.Message + "\nClose this tab, log in and open the report again from the menu.");
+                return;
+            }
+            base.OnActionExecuting(filterContext);
+        }
 
         // GET: <Screen>
         public virtual async Task<ActionResult> Index()
@@ -66,7 +84,7 @@ namespace TeaSaleManagement.Controllers
             return View("Index");
         }
 
-        /// <summary>The user's units (USER_SCHEMA_LINK) -- never "all units".</summary>
+        /// <summary>The user's units (USER_SCHEMA_LINK); the API gives every unit when the user has no grant.</summary>
         protected async Task<List<UnitOption>> GetUnitsForUserAsync()
         {
             var r = await Services.GetAsync<List<UnitOption>>(Api + "GetUnitsForUser");
